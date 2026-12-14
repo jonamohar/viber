@@ -22,16 +22,13 @@ code{display:block;word-break:break-all;user-select:all;padding:12px;border:1px 
 <p>2. Ta naslov vpiši v MacroDroid (HTTP zahteva, GET):</p>
 <code id="url"></code>
 <button id="stop">Ustavi zvonjenje</button>
+<button id="send">Sproži zvonjenje na drugi napravi</button>
+<p id="sent" role="status"></p>
 <audio id="player" playsinline></audio>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let topic;
-try { topic = localStorage.getItem('topic'); } catch (e) {}
-if (!topic) {
-  topic = 'zvonec-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-  try { localStorage.setItem('topic', topic); } catch (e) {}
-}
+const topic = 'zvonec-1b286631da9c728f7c76c73d';
 $('url').textContent = 'https://ntfy.sh/' + topic + '/trigger';
 
 // 1 s tišine (WAV), ki v zanki ohranja stran dejavno
@@ -64,6 +61,10 @@ $('start').onclick = () => {
   source.onerror = () => $('status').textContent = 'Povezava prekinjena, poskušam znova.';
   source.onmessage = () => play(ring, false);
 };
+
+$('send').onclick = () => fetch('https://ntfy.sh/' + topic + '/trigger')
+  .then(r => $('sent').textContent = r.ok ? 'Sprožilec poslan.' : 'Pošiljanje ni uspelo (' + r.status + ').')
+  .catch(() => $('sent').textContent = 'Ni povezave, poskusi znova.');
 
 player.onended = () => play(quiet, true);
 $('stop').onclick = () => { if (source) play(quiet, true); };
