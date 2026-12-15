@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sproži zvonjenje</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8f0f2;--fg:#10242b}
+@media(prefers-color-scheme:dark){:root{--bg:#0f2127;--fg:#e3f1f3}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--fg);font:20px/1.5 system-ui,sans-serif;text-align:center}
+</style>
+</head>
+<body>
+<h1 id="msg">Pošiljam …</h1>
+<script>
+const DB = 'https://viber-massage-default-rtdb.europe-west1.firebasedatabase.app/zvonec.json';
+fetch(DB, { method: 'POST', body: '1' })
+  .then(r => document.getElementById('msg').textContent = r.ok ? 'Zvonjenje sproženo.' : 'Napaka ' + r.status)
+  .catch(() => document.getElementById('msg').textContent = 'Ni povezave.');
+</script>
+</body>
+</html>
