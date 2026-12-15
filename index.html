@@ -19,7 +19,7 @@ code{display:block;word-break:break-all;user-select:all;padding:12px;border:1px 
 <h1>Zvonec na daljavo</h1>
 <button id="start">1. Vklopi poslušanje</button>
 <p id="status" role="status">Ni vklopljeno.</p>
-<p>2. Ta naslov vpiši v MacroDroid (HTTP zahteva, GET):</p>
+<p>2. V MacroDroid dodaj HTTP zahtevo, metoda <b>POST</b>, telo <b>1</b>, naslov:</p>
 <code id="url"></code>
 <button id="stop">Ustavi zvonjenje</button>
 <button id="send">Sproži zvonjenje na drugi napravi</button>
@@ -28,8 +28,8 @@ code{display:block;word-break:break-all;user-select:all;padding:12px;border:1px 
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const topic = 'zvonec-1b286631da9c728f7c76c73d';
-$('url').textContent = 'https://ntfy.sh/' + topic + '/trigger';
+const DB = 'https://viber-massage-default-rtdb.europe-west1.firebasedatabase.app/zvonec.json';
+$('url').textContent = DB;
 
 const player = $('player');
 let ready = false, ringSec = 0;
@@ -67,13 +67,17 @@ $('start').onclick = () => {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   playFrom(ringSec);
   if (source) source.close();
-  source = new EventSource('https://ntfy.sh/' + topic + '/sse');
+  source = new EventSource(DB);
   source.onopen = () => $('status').textContent = 'Poslušam. Zdaj lahko zakleneš zaslon.';
   source.onerror = () => $('status').textContent = 'Povezava prekinjena, poskušam znova.';
-  source.onmessage = () => playFrom(0);
+  // Firebase: prvi dogodek (pot "/") je le trenutno stanje, nov sprožilec pa pride kot nov podrejeni vnos
+  source.addEventListener('put', e => {
+    const d = JSON.parse(e.data);
+    if (d.path !== '/' && d.data !== null) { playFrom(0); fetch(DB, { method: 'DELETE' }).catch(() => {}); }
+  });
 };
 
-$('send').onclick = () => fetch('https://ntfy.sh/' + topic + '/trigger')
+$('send').onclick = () => fetch(DB, { method: 'POST', body: '1' })
   .then(r => $('sent').textContent = r.ok ? 'Sprožilec poslan.' : 'Pošiljanje ni uspelo (' + r.status + ').')
   .catch(() => $('sent').textContent = 'Ni povezave, poskusi znova.');
 
