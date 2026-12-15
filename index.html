@@ -48,7 +48,7 @@ async function build() {
   v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
   text(36, 'data'); v.setUint32(40, n * 2, true);
   for (let i = 0; i < n; i++) {
-    const s = i < data.length ? Math.max(-1, Math.min(1, data[i])) * 32767 : (i % 2 ? 1 : -1);
+    const s = i < data.length ? Math.max(-1, Math.min(1, data[i])) * 32767 : Math.round(Math.random() * 80 - 40);
     v.setInt16(44 + i * 2, s, true);
   }
   ringSec = data.length / rate;
@@ -62,20 +62,57 @@ function playFrom(t) {
   return player.play().catch(() => $('status').textContent = 'iPhone je blokiral zvok, ponovno pritisni Vklopi.');
 }
 
+let lastSeen = 0, firstConnect = true, wanted = false;
+
+function ring() {
+  playFrom(0);
+  fetch(DB, { method: 'DELETE' }).catch(() => {});
+}
+
+function connect() {
+  if (source) source.close();
+  source = new EventSource(DB);
+  lastSeen = Date.now();
+  source.onopen = () => { lastSeen = Date.now(); $('status').textContent = 'Poslušam. Zdaj lahko zakleneš zaslon.'; };
+  source.onerror = () => $('status').textContent = 'Povezava prekinjena, poskušam znova.';
+  source.addEventListener('keep-alive', () => lastSeen = Date.now());
+  // Firebase: prvi dogodek (pot "/") je trenutno stanje, nov sprožilec pa pride kot nov podrejeni vnos
+  source.addEventListener('put', e => {
+    lastSeen = Date.now();
+    const d = JSON.parse(e.data);
+    if (d.data === null) return;
+    // ob ponovni vzpostavitvi povezave zazvoni tudi sprožilec, ki je prišel med izpadom
+    if (d.path !== '/' || !firstConnect) ring();
+    firstConnect = false;
+  });
+  source.addEventListener('put', () => firstConnect = false, { once: true });
+}
+
 $('start').onclick = () => {
   if (!ready) { $('status').textContent = 'Zvok se še pripravlja, pritisni znova.'; return; }
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Spotify', artist: '\u200b', album: '\u200b' });
+    // gumba za predvajanje in premor na zaklenjenem zaslonu ne počneta nič
+    ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack'].forEach(x => {
+      try { navigator.mediaSession.setActionHandler(x, () => {}); } catch (e) {}
+    });
+  }
   playFrom(ringSec);
-  if (source) source.close();
-  source = new EventSource(DB);
-  source.onopen = () => $('status').textContent = 'Poslušam. Zdaj lahko zakleneš zaslon.';
-  source.onerror = () => $('status').textContent = 'Povezava prekinjena, poskušam znova.';
-  // Firebase: prvi dogodek (pot "/") je le trenutno stanje, nov sprožilec pa pride kot nov podrejeni vnos
-  source.addEventListener('put', e => {
-    const d = JSON.parse(e.data);
-    if (d.path !== '/' && d.data !== null) { playFrom(0); fetch(DB, { method: 'DELETE' }).catch(() => {}); }
-  });
+  wanted = true;
+  firstConnect = true;
+  connect();
 };
+
+// če telefon ali brskalnik zvok sam ustavi, ga takoj znova zaženi
+player.onpause = () => { if (wanted && !player.ended) player.play().catch(() => {}); };
+setInterval(() => { if (wanted && player.paused) player.play().catch(() => {}); }, 3000);
+
+// Firebase pošilja keep-alive približno vsakih 30 s; če jih ni 70 s, povezavo obnovimo
+setInterval(() => { if (wanted && Date.now() - lastSeen > 70000) connect(); }, 10000);
+// ko se telefon zbudi iz spanja ali dobi omrežje, takoj obnovi povezavo
+addEventListener('online', () => { if (wanted) connect(); });
+document.addEventListener('visibilitychange', () => { if (wanted && !document.hidden) connect(); });
 
 $('send').onclick = () => fetch(DB, { method: 'POST', body: '1' })
   .then(r => $('sent').textContent = r.ok ? 'Sprožilec poslan.' : 'Pošiljanje ni uspelo (' + r.status + ').')
